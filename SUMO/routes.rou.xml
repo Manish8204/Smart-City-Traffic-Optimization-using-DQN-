@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" accel="2.6" decel="4.5" sigma="0.5" length="5" maxSpeed="50" guiShape="passenger"/>
+    
+    <route id="r1" edges="A1A0 A0B0"/>
+    <route id="r2" edges="B1A1 A1A0"/>
+    <route id="r3" edges="A0B0 B0B1"/>
+    <route id="r4" edges="B0A0 A0A1"/>
+    <route id="r5" edges="A1B1 B1B0"/>
+    <route id="r6" edges="B1B0 B0A0"/>
+    <route id="r7" edges="B0B1 B1A1"/>
+    <route id="r8" edges="A0A1 A1B1"/>
+    
+    <flow id="f1" type="car" route="r1" begin="0" end="3600" probability="0.12"/>
+    <flow id="f2" type="car" route="r2" begin="0" end="3600" probability="0.12"/>
+    <flow id="f3" type="car" route="r3" begin="0" end="3600" probability="0.12"/>
+    <flow id="f4" type="car" route="r4" begin="0" end="3600" probability="0.12"/>
+    <flow id="f5" type="car" route="r5" begin="0" end="3600" probability="0.12"/>
+    <flow id="f6" type="car" route="r6" begin="0" end="3600" probability="0.12"/>
+    <flow id="f7" type="car" route="r7" begin="0" end="3600" probability="0.12"/>
+    <flow id="f8" type="car" route="r8" begin="0" end="3600" probability="0.12"/>
+</routes>

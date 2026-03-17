@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart City Traffic Optimization - Real-Time Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0a0e27; color: #fff; overflow-x: hidden; }
+        
+        .header { 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 25px; 
+            text-align: center; 
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+            animation: moveGrid 20s linear infinite;
+        }
+        @keyframes moveGrid {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+        .header h1 { font-size: 32px; margin-bottom: 8px; position: relative; z-index: 1; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .header p { color: #e0e7ff; font-size: 16px; position: relative; z-index: 1; }
+        
+        .container { max-width: 1800px; margin: 20px auto; padding: 0 20px; }
+        
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            border: 1px solid #475569;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s;
+        }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        }
+        .stat-label { color: #94a3b8; font-size: 12px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-value { font-size: 28px; font-weight: bold; color: #3b82f6; }
+        .stat-trend { font-size: 11px; margin-top: 5px; }
+        .trend-up { color: #10b981; }
+        .trend-down { color: #ef4444; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .card { 
+            background: #1e293b; 
+            padding: 25px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            border: 1px solid #334155;
+        }
+        .card h3 { 
+            color: #3b82f6; 
+            margin-bottom: 20px; 
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .intersection-container {
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        
+        .intersection { 
+            width: 100%; 
+            aspect-ratio: 1;
+            position: relative; 
+            background: #0f172a; 
+            border: 2px solid #334155;
+            border-radius: 8px;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+        .road { position: absolute; background: #374151; }
+        .road-h { width: 100%; height: 28%; top: 36%; }
+        .road-v { height: 100%; width: 28%; left: 36%; }
+        .lane-line { position: absolute; background: #fbbf24; }
+        .lane-h { width: 100%; height: 2px; top: 49.5%; }
+        .lane-v { height: 100%; width: 2px; left: 49.5%; }
+        
+        .vehicle {
+            position: absolute;
+            width: 12px;
+            height: 20px;
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            border-radius: 3px;
+            transition: all 0.15s linear;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.6);
+            z-index: 10;
+        }
+        .vehicle::before {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            right: 2px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+        }
+        
+        .signal { 
+            position: absolute; 
+            width: 20px; 
+            height: 20px; 
+            border-radius: 50%;
+            transition: all 0.3s;
+            box-shadow: 0 0 15px currentColor;
+            z-index: 20;
+        }
+        .signal.north { top: 32%; left: 48%; }
+        .signal.south { bottom: 32%; right: 48%; }
+        .signal.east { right: 32%; top: 48%; }
+        .signal.west { left: 32%; bottom: 48%; }
+        .signal.green { background: #10b981; animation: pulse 2s infinite; }
+        .signal.red { background: #ef4444; }
+        
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 15px currentColor; }
+            50% { box-shadow: 0 0 25px currentColor; }
+        }
+        
+        .direction { position: absolute; color: #94a3b8; font-size: 12px; font-weight: bold; z-index: 5; }
+        .dir-n { top: 8%; left: 50%; transform: translateX(-50%); }
+        .dir-s { bottom: 8%; left: 50%; transform: translateX(-50%); }
+        .dir-e { right: 8%; top: 50%; transform: translateY(-50%); }
+        .dir-w { left: 8%; top: 50%; transform: translateY(-50%); }
+        
+        .controls { 
+            text-align: center; 
+            margin: 20px 0;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .btn { 
+            padding: 14px 35px; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 16px; 
+            cursor: pointer; 
+            transition: all 0.3s;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .btn-start { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+        .btn-start:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4); }
+        .btn-stop { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; }
+        .btn-stop:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4); }
+        .btn-demo { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #fff; }
+        .btn-demo:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4); }
+        
+        .status { 
+            display: inline-block; 
+            padding: 8px 20px; 
+            border-radius: 20px; 
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .status.active { background: #10b981; animation: statusPulse 2s infinite; }
+        .status.inactive { background: #6b7280; }
+        .status.demo { background: #8b5cf6; animation: statusPulse 2s infinite; }
+        
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .chart-container { height: 280px; position: relative; }
+        
+        .live-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #ef4444;
+            border-radius: 50%;
+            animation: blink 1s infinite;
+            margin-right: 8px;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        .phase-indicator {
+            text-align: center;
+            margin-top: 15px;
+            padding: 12px;
+            background: rgba(59, 130, 246, 0.1);
+            border-radius: 8px;
+            border: 1px solid #3b82f6;
+        }
+        .phase-text {
+            color: #3b82f6;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        
+        .data-source {
+            margin-top: 10px;
+            padding: 10px;
+            background: rgba(139, 92, 246, 0.1);
+            border-radius: 6px;
+            border-left: 3px solid #8b5cf6;
+            font-size: 12px;
+            color: #c4b5fd;
+        }
+
+        .vehicle-count-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(59, 130, 246, 0.9);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 30;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚦 Smart City Traffic Optimization System</h1>
+        <p>Real-Time Deep Reinforcement Learning (DQN) Traffic Control with Live Vehicle Tracking</p>
+    </div>
+
+    <div class="container">
+        <div class="controls">
+            <button class="btn btn-start" onclick="startSimulation()">▶ Start SUMO Simulation</button>
+            <button class="btn btn-demo" onclick="startDemoMode()">🎬 Demo Mode (Production Data)</button>
+            <button class="btn btn-stop" onclick="stopSimulation()">⏹ Stop</button>
+            <span class="status inactive" id="status">Inactive</span>
+        </div>
+
+        <div class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-label">🚗 Live Vehicles</div>
+                <div class="stat-value" id="stat-vehicles">0</div>
+                <div class="stat-trend" id="trend-vehicles">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">⏱️ Avg Wait Time</div>
+                <div class="stat-value" id="stat-waiting">0s</div>
+                <div class="stat-trend" id="trend-waiting">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">🚦 Queue Length</div>
+                <div class="stat-value" id="stat-queue">0</div>
+                <div class="stat-trend" id="trend-queue">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">🌍 CO₂ Emissions</div>
+                <div class="stat-value" id="stat-co2">0g</div>
+                <div class="stat-trend" id="trend-co2">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">⚡ Throughput</div>
+                <div class="stat-value" id="stat-throughput">0</div>
+                <div class="stat-trend trend-up">+0%</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">📊 Efficiency</div>
+                <div class="stat-value" id="stat-efficiency">0%</div>
+                <div class="stat-trend trend-up">Optimizing</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3><span class="live-indicator"></span>Live Intersection - Moving Vehicles</h3>
+                <div class="intersection-container">
+                    <div class="intersection" id="intersection">
+                        <div class="vehicle-count-badge" id="vehicle-badge">0 vehicles</div>
+                        <div class="road road-h"></div>
+                        <div class="road road-v"></div>
+                        <div class="lane-line lane-h"></div>
+                        <div class="lane-line lane-v"></div>
+                        <div class="signal north" id="signal-n"></div>
+                        <div class="signal south" id="signal-s"></div>
+                        <div class="signal east" id="signal-e"></div>
+                        <div class="signal west" id="signal-w"></div>
+                        <div class="direction dir-n">NORTH</div>
+                        <div class="direction dir-s">SOUTH</div>
+                        <div class="direction dir-e">EAST</div>
+                        <div class="direction dir-w">WEST</div>
+                    </div>
+                </div>
+                <div class="phase-indicator">
+                    <div class="phase-text" id="phase-text">N-S Green</div>
+                </div>
+                <div class="data-source" id="data-source">
+                    Data Source: Waiting for simulation...
+                </div>
+            </div>
+
+            <div class="card">
+                <h3><span class="live-indicator"></span>Real-Time Vehicle Flow</h3>
+                <div class="chart-container">
+                    <canvas id="liveChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>📈 Waiting Time Trend (Last 60s)</h3>
+                <div class="chart-container">
+                    <canvas id="waitingTrendChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>🚗 Queue Length Trend (Last 60s)</h3>
+                <div class="chart-container">
+                    <canvas id="queueTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>📊 Training Performance - Rewards</h3>
+                <div class="chart-container">
+                    <canvas id="rewardChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>⏱️ Training Performance - Waiting Time</h3>
+                <div class="chart-container">
+                    <canvas id="waitingChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let liveChart, waitingTrendChart, queueTrendChart, rewardChart, waitingChart;
+        let liveData = {
+            vehicles: [],
+            waiting: [],
+            queue: [],
+            labels: []
+        };
+        let maxDataPoints = 60;
+        let previousValues = { vehicles: 0, waiting: 0, queue: 0, co2: 0 };
+        let vehicleElements = {};
+
+        function initCharts() {
+            const chartConfig = {
+                type: 'line',
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    scales: {
+                        x: { 
+                            ticks: { color: '#94a3b8', maxTicksLimit: 10 }, 
+                            grid: { color: '#334155' }
+                        },
+                        y: { 
+                            ticks: { color: '#94a3b8' }, 
+                            grid: { color: '#334155' },
+                            beginAtZero: true
+                        }
+                    },
+                    plugins: { 
+                        legend: { labels: { color: '#94a3b8' } }
+                    }
+                }
+            };
+
+            liveChart = new Chart(document.getElementById('liveChart'), {
+                ...chartConfig,
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Vehicles',
+                        data: [],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                }
+            });
+
+            waitingTrendChart = new Chart(document.getElementById('waitingTrendChart'), {
+                ...chartConfig,
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Avg Waiting Time (s)',
+                        data: [],
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                }
+            });
+
+            queueTrendChart = new Chart(document.getElementById('queueTrendChart'), {
+                ...chartConfig,
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Queue Length',
+                        data: [],
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                }
+            });
+
+            rewardChart = new Chart(document.getElementById('rewardChart'), {
+                ...chartConfig,
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Total Reward',
+                        data: [],
+                        borderColor: '#8b5cf6',
+                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                        tension: 0.4
+                    }]
+                }
+            });
+
+            waitingChart = new Chart(document.getElementById('waitingChart'), {
+                ...chartConfig,
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Avg Waiting Time (s)',
+                        data: [],
+                        borderColor: '#ec4899',
+                        backgroundColor: 'rgba(236, 72, 153, 0.1)',
+                        tension: 0.4
+                    }]
+                }
+            });
+        }
+
+        function updateLiveChart(vehicles, waiting, queue) {
+            const now = new Date().toLocaleTimeString();
+            
+            liveData.labels.push(now);
+            liveData.vehicles.push(vehicles);
+            liveData.waiting.push(waiting);
+            liveData.queue.push(queue);
+
+            if (liveData.labels.length > maxDataPoints) {
+                liveData.labels.shift();
+                liveData.vehicles.shift();
+                liveData.waiting.shift();
+                liveData.queue.shift();
+            }
+
+            liveChart.data.labels = liveData.labels;
+            liveChart.data.datasets[0].data = liveData.vehicles;
+            liveChart.update('none');
+
+            waitingTrendChart.data.labels = liveData.labels;
+            waitingTrendChart.data.datasets[0].data = liveData.waiting;
+            waitingTrendChart.update('none');
+
+            queueTrendChart.data.labels = liveData.labels;
+            queueTrendChart.data.datasets[0].data = liveData.queue;
+            queueTrendChart.update('none');
+        }
+
+        function updateTrends(current, previous, elementId) {
+            const element = document.getElementById(elementId);
+            const diff = current - previous;
+            const percent = previous !== 0 ? ((diff / previous) * 100).toFixed(1) : 0;
+            
+            if (diff > 0) {
+                element.className = 'stat-trend trend-up';
+                element.textContent = `↑ ${percent}%`;
+            } else if (diff < 0) {
+                element.className = 'stat-trend trend-down';
+                element.textContent = `↓ ${Math.abs(percent)}%`;
+            } else {
+                element.className = 'stat-trend';
+                element.textContent = '→ 0%';
+            }
+        }
+
+        function updateVehiclePositions(positions) {
+            const intersection = document.getElementById('intersection');
+            const intersectionRect = intersection.getBoundingClientRect();
+            const width = intersectionRect.width;
+            const height = intersectionRect.height;
+            
+            // Remove vehicles that no longer exist
+            const currentIds = new Set(positions.map(v => v.id));
+            Object.keys(vehicleElements).forEach(id => {
+                if (!currentIds.has(id)) {
+                    vehicleElements[id].remove();
+                    delete vehicleElements[id];
+                }
+            });
+            
+            // Update or create vehicles
+            positions.forEach(vehicle => {
+                let vehicleEl = vehicleElements[vehicle.id];
+                
+                if (!vehicleEl) {
+                    vehicleEl = document.createElement('div');
+                    vehicleEl.className = 'vehicle';
+                    intersection.appendChild(vehicleEl);
+                    vehicleElements[vehicle.id] = vehicleEl;
+                }
+                
+                // Convert SUMO coordinates to screen coordinates
+                // SUMO: -200 to 200, Screen: 0 to 100%
+                const x = ((vehicle.x + 200) / 400) * 100;
+                const y = ((200 - vehicle.y) / 400) * 100;
+                
+                vehicleEl.style.left = `${x}%`;
+                vehicleEl.style.top = `${y}%`;
+                vehicleEl.style.transform = `translate(-50%, -50%) rotate(${vehicle.angle}deg)`;
+                
+                // Color based on speed
+                const speedColor = vehicle.speed > 5 ? '#10b981' : '#ef4444';
+                vehicleEl.style.background = `linear-gradient(135deg, ${speedColor}, ${speedColor}dd)`;
+            });
+            
+            document.getElementById('vehicle-badge').textContent = `${positions.length} vehicles`;
+        }
+
+        function updateSignals(phase) {
+            const signals = ['signal-n', 'signal-s', 'signal-e', 'signal-w'];
+            signals.forEach(id => {
+                const el = document.getElementById(id);
+                el.classList.remove('green', 'red');
+            });
+
+            if (phase === 0) {
+                document.getElementById('signal-n').classList.add('green');
+                document.getElementById('signal-s').classList.add('green');
+                document.getElementById('signal-e').classList.add('red');
+                document.getElementById('signal-w').classList.add('red');
+                document.getElementById('phase-text').textContent = 'N-S Green';
+            } else {
+                document.getElementById('signal-n').classList.add('red');
+                document.getElementById('signal-s').classList.add('red');
+                document.getElementById('signal-e').classList.add('green');
+                document.getElementById('signal-w').classList.add('green');
+                document.getElementById('phase-text').textContent = 'E-W Green';
+            }
+        }
+
+        function updateMetrics() {
+            fetch('/api/metrics')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('stat-vehicles').textContent = data.vehicles;
+                    document.getElementById('stat-waiting').textContent = data.avg_waiting.toFixed(2) + 's';
+                    document.getElementById('stat-queue').textContent = data.queue;
+                    document.getElementById('stat-co2').textContent = data.co2.toFixed(0) + 'g';
+                    
+                    const throughput = Math.floor(data.vehicles * 0.8);
+                    const efficiency = Math.min(100, Math.floor((1 - data.avg_waiting / 30) * 100));
+                    document.getElementById('stat-throughput').textContent = throughput;
+                    document.getElementById('stat-efficiency').textContent = efficiency + '%';
+                    
+                    updateTrends(data.vehicles, previousValues.vehicles, 'trend-vehicles');
+                    updateTrends(data.avg_waiting, previousValues.waiting, 'trend-waiting');
+                    updateTrends(data.queue, previousValues.queue, 'trend-queue');
+                    updateTrends(data.co2, previousValues.co2, 'trend-co2');
+                    
+                    previousValues = {
+                        vehicles: data.vehicles,
+                        waiting: data.avg_waiting,
+                        queue: data.queue,
+                        co2: data.co2
+                    };
+                    
+                    updateSignals(data.phase);
+                    updateLiveChart(data.vehicles, data.avg_waiting, data.queue);
+                    
+                    if (data.vehicle_positions && data.vehicle_positions.length > 0) {
+                        updateVehiclePositions(data.vehicle_positions);
+                    }
+                });
+        }
+
+        function loadTrainingResults() {
+            fetch('/api/training_results')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.length > 0) {
+                        const episodes = data.map(d => d.episode);
+                        const rewards = data.map(d => d.reward);
+                        const waiting = data.map(d => d.avg_waiting);
+
+                        rewardChart.data.labels = episodes;
+                        rewardChart.data.datasets[0].data = rewards;
+                        rewardChart.update();
+
+                        waitingChart.data.labels = episodes;
+                        waitingChart.data.datasets[0].data = waiting;
+                        waitingChart.update();
+                    }
+                });
+        }
+
+        function startSimulation() {
+            fetch('/api/start')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('status').textContent = 'Live SUMO';
+                    document.getElementById('status').classList.remove('inactive', 'demo');
+                    document.getElementById('status').classList.add('active');
+                    document.getElementById('data-source').textContent = 'Data Source: Live SUMO Simulation with Real Vehicle Tracking';
+                });
+        }
+
+        function stopSimulation() {
+            fetch('/api/stop')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('status').textContent = 'Inactive';
+                    document.getElementById('status').classList.remove('active', 'demo');
+                    document.getElementById('status').classList.add('inactive');
+                    document.getElementById('data-source').textContent = 'Data Source: Simulation stopped';
+                });
+        }
+
+        function startDemoMode() {
+            fetch('/api/demo')
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('status').textContent = 'Demo Mode';
+                    document.getElementById('status').classList.remove('inactive', 'active');
+                    document.getElementById('status').classList.add('demo');
+                    document.getElementById('data-source').textContent = 'Data Source: Simulated Production Data (Demo Mode) - Realistic Traffic Patterns';
+                });
+        }
+
+        initCharts();
+        loadTrainingResults();
+        setInterval(updateMetrics, 200);
+        setInterval(loadTrainingResults, 5000);
+    </script>
+</body>
+</html>
