@@ -1,0 +1,4 @@
+<connections>
+<connection from="NC" to="CS"/><connection from="SC" to="CN"/>
+<connection from="EC" to="CW"/><connection from="WC" to="CE"/>
+</connections>

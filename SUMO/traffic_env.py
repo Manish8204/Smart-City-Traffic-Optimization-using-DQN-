@@ -1,71 +1,68 @@
-import traci
+"""Local SUMO experiment with two actions and a three-second yellow interval."""
+from pathlib import Path
 import numpy as np
+import traci
 
 class TrafficEnv:
-    def __init__(self, gui=False):
-        self.gui = gui
-        self.tl_id = "A0"  # Main intersection
-        self.current_phase = 0
-        self.min_green = 10
-        self.yellow_time = 3
-        self.step_count = 0
-        
+    lanes = ("NC_0","SC_0","EC_0","WC_0")
+    tl_id = "C"
+    min_green = 10
+    yellow_time = 3
+
+    def __init__(self, gui=False, horizon=3600):
+        self.gui, self.horizon = gui, horizon
+        self.step_count = self.current_phase = 0
+
     def start(self):
-        cmd = ["sumo-gui" if self.gui else "sumo", "-c", "simulation.sumocfg", "--no-warnings", "--time-to-teleport", "-1", "--no-step-log"]
-        traci.start(cmd)
-        
+        config = Path(__file__).with_name("controlled.sumocfg")
+        traci.start(["sumo-gui" if self.gui else "sumo", "-c", str(config),
+                     "--seed", "42", "--no-step-log", "--time-to-teleport", "-1"])
+
     def reset(self):
-        if traci.isLoaded():
-            traci.close()
+        self.close()
         self.start()
-        self.current_phase = 0
-        self.step_count = 0
+        self.current_phase = self.step_count = 0
+        self._set_signal(0, self.min_green)
         return self._get_state()
-    
-    def _get_state(self):
-        lanes = ["A1A0_0", "A1A0_1", "B0A0_0", "B0A0_1"]
-        queue = [traci.lane.getLastStepHaltingNumber(lane) for lane in lanes]
-        waiting = [traci.lane.getWaitingTime(lane) / 100.0 for lane in lanes]
-        return np.array(queue + waiting + [self.current_phase], dtype=np.float32)
-    
-    def step(self, action):
-        if action != self.current_phase:
-            for _ in range(self.yellow_time):
-                traci.simulationStep()
-                self.step_count += 1
-            self.current_phase = action
-        
-        for _ in range(self.min_green):
+
+    def _set_signal(self, phase, duration):
+        traci.trafficlight.setPhase(self.tl_id, phase)
+        traci.trafficlight.setPhaseDuration(self.tl_id, duration+1)
+
+    def _advance(self, seconds):
+        for _ in range(min(self.horizon-self.step_count, seconds)):
             traci.simulationStep()
             self.step_count += 1
-        
-        next_state = self._get_state()
-        reward = self._calculate_reward()
-        done = self.step_count >= 3600
-        
-        return next_state, reward, done, self._get_metrics()
-    
+
+    def _get_state(self):
+        counts = [traci.lane.getLastStepHaltingNumber(l) for l in self.lanes]
+        waits = [traci.lane.getWaitingTime(l)/100.0 for l in self.lanes]
+        return np.asarray(counts + waits + [self.current_phase], dtype=np.float32)
+
+    def step(self, action):
+        if action not in (0,1):
+            raise ValueError("Expected 0 for north/south or 1 for east/west")
+        if self.step_count >= self.horizon:
+            raise RuntimeError("Episode completed. Call reset()")
+        if action != self.current_phase:
+            self._set_signal(2*self.current_phase+1, self.yellow_time)
+            self._advance(self.yellow_time)
+            self.current_phase = int(action)
+        self._set_signal(2*self.current_phase, self.min_green)
+        self._advance(self.min_green)
+        metrics = self._get_metrics()
+        return self._get_state(), self._calculate_reward(), self.step_count >= self.horizon, metrics
+
     def _calculate_reward(self):
-        lanes = ["A1A0_0", "A1A0_1", "B0A0_0", "B0A0_1"]
-        total_waiting = sum(traci.lane.getWaitingTime(lane) for lane in lanes)
-        total_queue = sum(traci.lane.getLastStepHaltingNumber(lane) for lane in lanes)
-        return -(total_waiting + total_queue * 10)
-    
+        return -sum(traci.lane.getWaitingTime(l)+10*traci.lane.getLastStepHaltingNumber(l) for l in self.lanes)
+
     def _get_metrics(self):
-        vehicles = traci.vehicle.getIDList()
-        lanes = ["A1A0_0", "A1A0_1", "B0A0_0", "B0A0_1"]
-        total_waiting = sum(traci.lane.getWaitingTime(lane) for lane in lanes)
-        total_queue = sum(traci.lane.getLastStepHaltingNumber(lane) for lane in lanes)
-        avg_waiting = total_waiting / max(len(vehicles), 1)
-        co2 = sum(traci.vehicle.getCO2Emission(v) for v in vehicles)
-        
-        return {
-            "vehicles": len(vehicles),
-            "avg_waiting": avg_waiting,
-            "queue": total_queue,
-            "co2": co2
-        }
-    
+        ids = traci.vehicle.getIDList()
+        return dict(vehicles=len(ids),
+                    avg_waiting=sum(traci.vehicle.getWaitingTime(v) for v in ids)/max(len(ids),1),
+                    queue=sum(traci.lane.getLastStepHaltingNumber(l) for l in self.lanes),
+                    co2=sum(traci.vehicle.getCO2Emission(v) for v in ids))
+
     def close(self):
         if traci.isLoaded():
             traci.close()

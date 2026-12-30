@@ -54,10 +54,10 @@ class DQNAgent:
             return 0
         
         batch = random.sample(self.memory, self.batch_size)
-        states = torch.FloatTensor([s[0] for s in batch]).to(self.device)
+        states = torch.from_numpy(np.stack([s[0] for s in batch])).to(self.device)
         actions = torch.LongTensor([s[1] for s in batch]).to(self.device)
         rewards = torch.FloatTensor([s[2] for s in batch]).to(self.device)
-        next_states = torch.FloatTensor([s[3] for s in batch]).to(self.device)
+        next_states = torch.from_numpy(np.stack([s[3] for s in batch])).to(self.device)
         dones = torch.FloatTensor([s[4] for s in batch]).to(self.device)
         
         current_q = self.model(states).gather(1, actions.unsqueeze(1))
@@ -78,5 +78,5 @@ class DQNAgent:
         torch.save(self.model.state_dict(), path)
     
     def load(self, path):
-        self.model.load_state_dict(torch.load(path))
+        self.model.load_state_dict(torch.load(path, map_location=self.device, weights_only=True))
         self.update_target_model()
