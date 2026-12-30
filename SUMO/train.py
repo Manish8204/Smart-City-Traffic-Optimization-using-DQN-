@@ -17,7 +17,7 @@ def train(episodes=100, gui=False):
         metrics_history = []
         
         while True:
-            action = agent.act(state)
+            action = env.guard(agent.act(state))
             next_state, reward, done, metrics = env.step(action)
             agent.remember(state, action, reward, next_state, done)
             

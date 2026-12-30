@@ -20,6 +20,7 @@ class TrafficEnv:
 
     def reset(self):
         self.close()
+        self.last_switch = 0
         self.start()
         self.current_phase = self.step_count = 0
         self._set_signal(0, self.min_green)
@@ -39,6 +40,17 @@ class TrafficEnv:
         waits = [traci.lane.getWaitingTime(l)/100.0 for l in self.lanes]
         return np.asarray(counts + waits + [self.current_phase], dtype=np.float32)
 
+    def guard(self, requested):
+        """Bound green time with an opposing queue, including during exploration."""
+        if requested not in (0, 1):
+            raise ValueError("Expected a binary phase")
+        q = self._get_state()[:4]
+        ns, ew = float(sum(q[:2])), float(sum(q[2:]))
+        current, waiting = (ns, ew) if self.current_phase == 0 else (ew, ns)
+        if waiting and (self.step_count-self.last_switch >= 30 or waiting >= current + 4):
+            return 1 - self.current_phase
+        return int(requested)
+
     def step(self, action):
         if action not in (0,1):
             raise ValueError("Expected 0 for north/south or 1 for east/west")
@@ -48,6 +60,7 @@ class TrafficEnv:
             self._set_signal(2*self.current_phase+1, self.yellow_time)
             self._advance(self.yellow_time)
             self.current_phase = int(action)
+            self.last_switch = self.step_count
         self._set_signal(2*self.current_phase, self.min_green)
         self._advance(self.min_green)
         metrics = self._get_metrics()
